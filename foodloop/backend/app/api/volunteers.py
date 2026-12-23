@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from flask import Blueprint, g, jsonify, request
+from flask import Blueprint, current_app, g, jsonify, request
 
 from app.extensions import db
 from app.models.donation import Donation, DonationStatus
@@ -452,5 +452,73 @@ def map_locations():
             "ngos": ngo_pins,
             "donations": donation_pins,
             "active_couriers": active_couriers,
+        }
+    )
+
+
+@volunteers_bp.get("/public/pulse")
+def public_pulse():
+    """Privacy-safe live aggregate stats for the public homepage Bento cards."""
+    now = datetime.now(timezone.utc)
+    verified_ngos = (
+        NGOProfile.query.join(Organisation)
+        .filter(Organisation.verification_status == VerificationStatus.VERIFIED)
+        .count()
+    )
+    active_donations = Donation.query.filter(
+        Donation.status.in_(
+            [
+                DonationStatus.AVAILABLE,
+                DonationStatus.ACCEPTED,
+                DonationStatus.COLLECTION_ASSIGNED,
+                DonationStatus.PICKED_UP,
+            ]
+        )
+    ).all()
+    completed = Donation.query.filter_by(status=DonationStatus.COMPLETED).all()
+    expired_count = Donation.query.filter_by(status=DonationStatus.EXPIRED).count()
+
+    meals_rescued = sum(d.quantity_meals for d in completed)
+    active_couriers = sum(
+        1 for d in active_donations
+        if d.status in {DonationStatus.COLLECTION_ASSIGNED, DonationStatus.PICKED_UP}
+    )
+    urgent_count = 0
+    localities = []
+    seen = set()
+    for d in active_donations:
+        f = compute_freshness_metrics(d, now=now)
+        if f.get("level") == "urgent":
+            urgent_count += 1
+        loc = (d.locality or "").strip()
+        if loc and loc not in seen:
+            seen.add(loc)
+            localities.append(loc)
+
+    ai_configured = bool(current_app.config.get("GEMINI_API_KEY"))
+
+    return jsonify(
+        {
+            "smartmatch": {
+                "verified_ngos": verified_ngos,
+                "active_donations": len(active_donations),
+                "completed_rescues": len(completed),
+                "meals_rescued": meals_rescued,
+            },
+            "dispatch": {
+                "active_couriers_count": active_couriers,
+                "active_localities": localities[:4],
+                "status": "live" if active_couriers > 0 else "standby",
+            },
+            "voiceloop": {
+                "ai_configured": ai_configured,
+                "mode": "gemini" if ai_configured else "offline_fallback",
+            },
+            "safety": {
+                "urgent_expiring_soon": urgent_count,
+                "expired_blocked": expired_count,
+                "active_monitored": len(active_donations),
+            },
+            "updated_at": now.isoformat(),
         }
     )
