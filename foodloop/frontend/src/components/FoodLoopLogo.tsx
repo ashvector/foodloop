@@ -2,19 +2,19 @@ import React from "react";
 
 interface FoodLoopLogoProps {
   className?: string;
-  /** Pin color — defaults to white for dark forest-green badges */
-  pinColor?: string;
-  /** Accent dot color on top of the cloche */
+  /** Outer ribbon color — defaults to white for dark forest-green badges */
+  ribbonColor?: string;
+  /** Inner looping fold color */
   accentColor?: string;
 }
 
 /**
- * Cloche Map Pin brand mark for FoodLoop.
- * Merges a location pin (SmartMatch dispatch & routing) with a serving cloche (food rescue).
+ * Ribbon Heart Loop brand mark for FoodLoop.
+ * A continuous smooth ribbon folding into a heart shape—representing shared meals and zero waste.
  */
 export const FoodLoopLogo: React.FC<FoodLoopLogoProps> = ({
   className = "w-5 h-5",
-  pinColor = "#ffffff",
+  ribbonColor = "#ffffff",
   accentColor = "#10b981",
 }) => (
   <svg
@@ -24,28 +24,21 @@ export const FoodLoopLogo: React.FC<FoodLoopLogoProps> = ({
     className={className}
     aria-hidden="true"
   >
-    {/* Map pin outer ring */}
+    {/* Inner emerald looping fold passing behind the white heart outer stroke */}
     <path
-      d="M16 2.5C9.925 2.5 5 7.425 5 13.5C5 20.6 14.35 28.6 15.32 29.41C15.71 29.74 16.29 29.74 16.68 29.41C17.65 28.6 27 20.6 27 13.5C27 7.425 22.075 2.5 16 2.5Z"
-      stroke={pinColor}
-      strokeWidth="2.6"
+      d="M7.6 15.6C9.6 19.2 13.4 17.6 16 15.1C18.6 12.6 22.1 9.8 25.1 12.6"
+      stroke={accentColor}
+      strokeWidth="3.1"
+      strokeLinecap="round"
       strokeLinejoin="round"
     />
-    {/* Emerald cloche knob accent */}
-    <circle cx="16" cy="9.4" r="1.45" fill={accentColor} />
-    {/* Serving cloche dome */}
+    {/* Crisp continuous white ribbon forming the heart outline */}
     <path
-      d="M10.4 16.3C10.4 13.21 12.91 10.95 16 10.95C19.09 10.95 21.6 13.21 21.6 16.3H10.4Z"
-      fill={pinColor}
-    />
-    {/* Subtle shine cut on dome */}
-    <path
-      d="M12.5 14.8C12.75 13.7 13.55 12.9 14.65 12.65"
-      stroke="#143d2f"
-      strokeWidth="1"
+      d="M16 14.3C14.1 11.4 10.6 9.3 7.5 11.2C4.6 13 4.8 17.1 7.6 20.1L14.3 26.2C15.27 27.08 16.73 27.08 17.7 26.2L24.4 20.1C27.2 17.1 27.4 13 24.5 11.2C21.4 9.3 17.9 11.4 16 14.3Z"
+      stroke={ribbonColor}
+      strokeWidth="3"
       strokeLinecap="round"
+      strokeLinejoin="round"
     />
-    {/* Serving tray base */}
-    <rect x="9.2" y="17.2" width="13.6" height="1.65" rx="0.825" fill={pinColor} />
   </svg>
 );
