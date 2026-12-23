@@ -60,6 +60,18 @@ def register():
             if role == UserRole.DONOR
             else "ngo"
         )
+        raw_lat = data.get("latitude")
+        raw_lng = data.get("longitude")
+        try:
+            lat = float(raw_lat) if raw_lat is not None and raw_lat != "" else None
+            lng = float(raw_lng) if raw_lng is not None and raw_lng != "" else None
+            if lat is not None and not (-90 <= lat <= 90):
+                lat = None
+            if lng is not None and not (-180 <= lng <= 180):
+                lng = None
+        except (TypeError, ValueError):
+            lat = lng = None
+
         org = Organisation(
             name=org_name,
             org_type=org_type,
@@ -70,6 +82,8 @@ def register():
             city=(data.get("city") or "Bhubaneswar").strip(),
             state=(data.get("state") or "Odisha").strip(),
             pincode=(data.get("pincode") or "").strip() or None,
+            latitude=lat,
+            longitude=lng,
             verification_status=VerificationStatus.PENDING,
         )
         db.session.add(org)
@@ -95,12 +109,26 @@ def register():
                 )
             )
     else:
+        raw_lat = data.get("latitude")
+        raw_lng = data.get("longitude")
+        try:
+            vlat = float(raw_lat) if raw_lat is not None and raw_lat != "" else None
+            vlng = float(raw_lng) if raw_lng is not None and raw_lng != "" else None
+            if vlat is not None and not (-90 <= vlat <= 90):
+                vlat = None
+            if vlng is not None and not (-180 <= vlng <= 180):
+                vlng = None
+        except (TypeError, ValueError):
+            vlat = vlng = None
+
         db.session.add(
             VolunteerProfile(
                 user_id=user.id,
                 vehicle_type=(data.get("vehicle_type") or "two_wheeler").strip(),
                 locality=(data.get("locality") or "Patia").strip(),
                 city=(data.get("city") or "Bhubaneswar").strip(),
+                latitude=vlat,
+                longitude=vlng,
                 has_insulated_bag=bool(data.get("has_insulated_bag", False)),
             )
         )

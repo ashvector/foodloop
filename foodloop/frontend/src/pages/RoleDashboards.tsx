@@ -105,7 +105,7 @@ export const DonorDashboard: React.FC = () => {
 
       {showMap && (
         <div className="mb-6">
-          <RescueMap />
+          <RescueMap role="donor" />
         </div>
       )}
 
@@ -344,6 +344,9 @@ export const NGODashboard: React.FC = () => {
       title="NGO Dashboard"
       subtitle="Discover eligible surplus nearby, manage accepted collections, and confirm receipt."
     >
+      <div className="mb-6">
+        <RescueMap role="ngo" />
+      </div>
       <div className="flex gap-2 mb-5">
         <button
           onClick={() => setTab("discover")}
@@ -541,7 +544,7 @@ export const VolunteerDashboard: React.FC = () => {
       subtitle="Claim accepted donations, view pickup and delivery routes, and confirm handovers."
     >
       <div className="mb-6">
-        <RescueMap />
+        <RescueMap role="volunteer" />
       </div>
 
       {error && (
@@ -674,6 +677,9 @@ export const AdminDashboard: React.FC = () => {
       title="Admin Dashboard"
       subtitle="Monitor organisations, verification queues, and platform compliance."
     >
+      <div className="mb-6">
+        <RescueMap role="admin" />
+      </div>
       <RescueAgentPanel />
       <WastePredictPanel allowExport={true} />
       {metrics && (

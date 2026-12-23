@@ -4,7 +4,12 @@
 
 @layer base {
   body {
-    @apply bg-cream-50 text-stone-900 font-sans;
+    @apply bg-cream-50 text-stone-900 font-sans transition-colors duration-200;
+  }
+
+  .dark body {
+    background-color: #0b1914;
+    color: #e7f0eb;
   }
 }
 
@@ -14,6 +19,11 @@
 
 .bg-dot-grid {
   background-image: radial-gradient(rgba(20, 61, 47, 0.11) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.dark .bg-dot-grid {
+  background-image: radial-gradient(rgba(110, 231, 183, 0.12) 1px, transparent 1px);
   background-size: 22px 22px;
 }
 
@@ -28,4 +38,69 @@
 
 .bento-card:hover {
   @apply border-emerald-600/30 shadow-[0_2px_6px_rgba(15,47,36,0.06),0_16px_32px_-14px_rgba(15,47,36,0.12)];
+}
+
+/* Global Forest-Dark theme overrides */
+.dark .bg-cream-50 {
+  background-color: #0b1914 !important;
+}
+.dark .bg-cream-50\/85,
+.dark .bg-cream-50\/80 {
+  background-color: rgba(11, 25, 20, 0.88) !important;
+}
+.dark .bg-white,
+.dark .bg-white\/95,
+.dark .bg-white\/90,
+.dark .bg-white\/70 {
+  background-color: #11261f !important;
+}
+.dark .bg-stone-50 {
+  background-color: #152e25 !important;
+}
+.dark .bg-stone-100 {
+  background-color: #1b382d !important;
+}
+.dark .bg-stone-200\/70 {
+  background-color: #214437 !important;
+}
+.dark .bg-forest-50 {
+  background-color: #16362b !important;
+}
+.dark .border-stone-200,
+.dark .border-stone-200\/80,
+.dark .border-stone-200\/70,
+.dark .border-stone-100,
+.dark .border-stone-300 {
+  border-color: #23473a !important;
+}
+.dark .border-forest-100 {
+  border-color: #275243 !important;
+}
+.dark .text-forest-900,
+.dark .text-forest-800,
+.dark .text-stone-900 {
+  color: #ecf7f1 !important;
+}
+.dark .text-stone-700,
+.dark .text-stone-600 {
+  color: #b5cdc1 !important;
+}
+.dark .text-stone-500,
+.dark .text-stone-400 {
+  color: #88a898 !important;
+}
+.dark .bento-card {
+  background-color: rgba(17, 38, 31, 0.94);
+  border-color: #23473a;
+  box-shadow: 0 4px 24px -10px rgba(0, 0, 0, 0.5);
+}
+.dark input,
+.dark textarea,
+.dark select {
+  background-color: #0e201a !important;
+  color: #ecf7f1 !important;
+  border-color: #285243 !important;
+}
+.dark .leaflet-tile-pane {
+  filter: brightness(0.88) contrast(1.05);
 }

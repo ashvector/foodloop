@@ -12,6 +12,8 @@ interface RegisterInput {
   locality?: string;
   fssai_license_number?: string;
   fssai_declaration_accepted?: boolean;
+  latitude?: number | null;
+  longitude?: number | null;
 }
 
 interface AuthContextValue {

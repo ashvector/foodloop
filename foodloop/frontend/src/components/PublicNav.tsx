@@ -1,6 +1,9 @@
 import React from "react";
 import { Link, useLocation } from "react-router-dom";
+import { LayoutDashboard } from "lucide-react";
 import { FoodLoopLogo } from "./FoodLoopLogo";
+import { ThemeToggle } from "./ThemeToggle";
+import { useAuth } from "../context/AuthContext";
 
 const NAV_LINKS = [
   { to: "/workspaces", label: "Workspaces" },
@@ -10,6 +13,7 @@ const NAV_LINKS = [
 
 export const PublicNav: React.FC = () => {
   const { pathname } = useLocation();
+  const { user } = useAuth();
 
   return (
     <header className="sticky top-0 z-30 border-b border-stone-200/80 bg-cream-50/85 backdrop-blur-md">
@@ -47,23 +51,36 @@ export const PublicNav: React.FC = () => {
           </nav>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           <span className="hidden lg:inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-white border border-stone-200 text-stone-700">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
             Bhubaneswar Pilot
           </span>
-          <Link
-            to="/login"
-            className="text-sm font-medium text-forest-900 hover:bg-white px-3 py-1.5 rounded-lg border border-transparent hover:border-stone-200 transition"
-          >
-            Sign in
-          </Link>
-          <Link
-            to="/register"
-            className="text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-1.5 rounded-lg shadow-sm transition"
-          >
-            Join FoodLoop
-          </Link>
+          <ThemeToggle />
+          {user ? (
+            <Link
+              to={`/dashboard/${user.role}`}
+              className="inline-flex items-center gap-1.5 text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-1.5 rounded-lg shadow-sm transition"
+            >
+              <LayoutDashboard className="w-4 h-4" />
+              My Dashboard
+            </Link>
+          ) : (
+            <>
+              <Link
+                to="/login"
+                className="text-sm font-medium text-forest-900 hover:bg-white px-3 py-1.5 rounded-lg border border-transparent hover:border-stone-200 transition"
+              >
+                Sign in
+              </Link>
+              <Link
+                to="/register"
+                className="text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-1.5 rounded-lg shadow-sm transition"
+              >
+                Join FoodLoop
+              </Link>
+            </>
+          )}
         </div>
       </div>
     </header>

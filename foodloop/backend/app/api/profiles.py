@@ -73,3 +73,33 @@ def update_my_profile():
     log_audit(action="profile.updated", entity_type="user", entity_id=user.id, actor_user_id=user.id)
     db.session.commit()
     return jsonify({"user": user.to_dict(include_private=True), "profile": profile_dict})
+
+
+@profiles_bp.post("/location")
+@auth_required
+def update_my_location():
+    """Update live GPS coordinates for the authenticated Donor, NGO, or Volunteer."""
+    user = g.current_user
+    data = request.get_json(silent=True) or {}
+    try:
+        lat = float(data.get("latitude"))
+        lng = float(data.get("longitude"))
+    except (TypeError, ValueError):
+        return api_error("Valid numeric latitude and longitude are required.", 400)
+    if not (-90 <= lat <= 90) or not (-180 <= lng <= 180):
+        return api_error("Latitude or longitude out of valid range.", 400)
+
+    if user.role == UserRole.DONOR and user.donor_profile and user.donor_profile.organisation:
+        user.donor_profile.organisation.latitude = lat
+        user.donor_profile.organisation.longitude = lng
+    elif user.role == UserRole.NGO and user.ngo_profile and user.ngo_profile.organisation:
+        user.ngo_profile.organisation.latitude = lat
+        user.ngo_profile.organisation.longitude = lng
+    elif user.role == UserRole.VOLUNTEER and user.volunteer_profile:
+        user.volunteer_profile.latitude = lat
+        user.volunteer_profile.longitude = lng
+    else:
+        return api_error("No location-enabled profile found for this user.", 400)
+
+    db.session.commit()
+    return jsonify({"status": "ok", "latitude": lat, "longitude": lng})

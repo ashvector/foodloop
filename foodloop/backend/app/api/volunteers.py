@@ -8,6 +8,7 @@ from app.models.operations import Notification
 from app.models.profiles import NGOProfile
 from app.models.user import Organisation, UserRole, VerificationStatus
 from app.services.audit import log_audit
+from app.services.freshness import compute_eta_risk, compute_freshness_metrics, estimate_nutrition_profile, haversine_km
 from app.services.state_machine import validate_transition
 from app.utils.auth import auth_required, roles_required
 from app.utils.errors import api_error
@@ -274,10 +275,88 @@ def mark_all_notifications_read():
     return jsonify({"status": "ok"})
 
 
+@volunteers_bp.post("/volunteers/location")
+@roles_required(UserRole.VOLUNTEER)
+def update_volunteer_location():
+    """Record live GPS ping from a volunteer during active delivery."""
+    vol = g.current_user.volunteer_profile
+    if not vol:
+        return api_error("Volunteer profile not found.", 404)
+    data = request.get_json(silent=True) or {}
+    try:
+        lat = float(data.get("latitude"))
+        lng = float(data.get("longitude"))
+    except (TypeError, ValueError):
+        return api_error("Valid numeric latitude and longitude are required.", 400)
+    if not (-90 <= lat <= 90) or not (-180 <= lng <= 180):
+        return api_error("Latitude or longitude out of valid range.", 400)
+
+    vol.latitude = lat
+    vol.longitude = lng
+    vol.updated_at = datetime.now(timezone.utc)
+    db.session.commit()
+    return jsonify(
+        {
+            "status": "ok",
+            "latitude": lat,
+            "longitude": lng,
+            "updated_at": vol.updated_at.isoformat(),
+        }
+    )
+
+
+@volunteers_bp.get("/donations/<int:donation_id>/freshness")
+@auth_required
+def donation_freshness(donation_id: int):
+    """Live freshness decay score, nutrition estimate, and ETA delay-risk for a donation."""
+    donation = db.session.get(Donation, donation_id)
+    if not donation:
+        return api_error("Donation not found.", 404)
+
+    freshness = compute_freshness_metrics(donation)
+    slug = donation.category.slug if donation.category else "cooked-meals"
+    nutrition = estimate_nutrition_profile(slug, donation.is_vegetarian, donation.quantity_meals)
+
+    distance_km = None
+    if (
+        donation.latitude is not None
+        and donation.longitude is not None
+        and donation.accepted_by_ngo
+        and donation.accepted_by_ngo.organisation
+        and donation.accepted_by_ngo.organisation.latitude is not None
+        and donation.accepted_by_ngo.organisation.longitude is not None
+    ):
+        distance_km = haversine_km(
+            donation.latitude,
+            donation.longitude,
+            donation.accepted_by_ngo.organisation.latitude,
+            donation.accepted_by_ngo.organisation.longitude,
+        )
+    eta = compute_eta_risk(distance_km, freshness.get("minutes_left"))
+    return jsonify({"freshness": freshness, "nutrition": nutrition, "eta": eta})
+
+
 @volunteers_bp.get("/map/locations")
 @auth_required
 def map_locations():
-    """Return locality-safe pins for OpenStreetMap/Leaflet around Bhubaneswar."""
+    """Role-aware live pins including freshness decay scores and active courier coordinates."""
+    user = g.current_user
+    role = user.role.value
+
+    my_location = None
+    if user.role == UserRole.DONOR and user.donor_profile and user.donor_profile.organisation:
+        org = user.donor_profile.organisation
+        if org.latitude is not None and org.longitude is not None:
+            my_location = {"lat": org.latitude, "lng": org.longitude, "label": org.name}
+    elif user.role == UserRole.NGO and user.ngo_profile and user.ngo_profile.organisation:
+        org = user.ngo_profile.organisation
+        if org.latitude is not None and org.longitude is not None:
+            my_location = {"lat": org.latitude, "lng": org.longitude, "label": org.name}
+    elif user.role == UserRole.VOLUNTEER and user.volunteer_profile:
+        vp = user.volunteer_profile
+        if vp.latitude is not None and vp.longitude is not None:
+            my_location = {"lat": vp.latitude, "lng": vp.longitude, "label": user.full_name}
+
     ngos = (
         NGOProfile.query.join(Organisation)
         .filter(Organisation.verification_status == VerificationStatus.VERIFIED)
@@ -308,26 +387,70 @@ def map_locations():
             ]
         )
     ).all()
-    donation_pins = [
-        {
-            "id": d.id,
-            "title": d.title,
-            "locality": d.locality,
-            "quantity_meals": d.quantity_meals,
-            "status": d.status.value,
-            "lat": d.latitude,
-            "lng": d.longitude,
-            "type": "donation",
-            "is_demo": d.is_demo,
-        }
-        for d in donations
-        if d.latitude is not None and d.longitude is not None
-    ]
 
+    donation_pins = []
+    active_couriers = []
+    for d in donations:
+        freshness = compute_freshness_metrics(d)
+        ngo_org = d.accepted_by_ngo.organisation if d.accepted_by_ngo else None
+        if d.latitude is not None and d.longitude is not None:
+            pin = {
+                "id": d.id,
+                "title": d.title,
+                "locality": d.locality,
+                "quantity_meals": d.quantity_meals,
+                "status": d.status.value,
+                "lat": d.latitude,
+                "lng": d.longitude,
+                "type": "donation",
+                "is_demo": d.is_demo,
+                "freshness": freshness,
+                "ngo_lat": ngo_org.latitude if ngo_org else None,
+                "ngo_lng": ngo_org.longitude if ngo_org else None,
+                "ngo_name": ngo_org.name if ngo_org else None,
+            }
+            donation_pins.append(pin)
+
+        if d.status in {DonationStatus.COLLECTION_ASSIGNED, DonationStatus.PICKED_UP} and d.assignment:
+            vp = d.assignment.volunteer
+            # Privacy: only expose active courier coordinates to authorized parties
+            is_authorized = (
+                user.role == UserRole.ADMIN
+                or (user.role == UserRole.DONOR and user.donor_profile and d.donor_profile_id == user.donor_profile.id)
+                or (user.role == UserRole.NGO and user.ngo_profile and d.accepted_by_ngo_id == user.ngo_profile.id)
+                or (user.role == UserRole.VOLUNTEER and user.volunteer_profile and vp and vp.id == user.volunteer_profile.id)
+            )
+            if is_authorized and vp and vp.latitude is not None and vp.longitude is not None:
+                dist = None
+                if ngo_org and ngo_org.latitude is not None and ngo_org.longitude is not None:
+                    dist = haversine_km(vp.latitude, vp.longitude, ngo_org.latitude, ngo_org.longitude)
+                active_couriers.append(
+                    {
+                        "donation_id": d.id,
+                        "donation_title": d.title,
+                        "status": d.status.value,
+                        "volunteer_name": vp.user.full_name if vp.user else "Volunteer",
+                        "vehicle_type": vp.vehicle_type,
+                        "lat": vp.latitude,
+                        "lng": vp.longitude,
+                        "updated_at": vp.updated_at.isoformat() if vp.updated_at else None,
+                        "freshness": freshness,
+                        "eta": compute_eta_risk(dist, freshness.get("minutes_left")),
+                        "pickup_lat": d.latitude,
+                        "pickup_lng": d.longitude,
+                        "dropoff_lat": ngo_org.latitude if ngo_org else None,
+                        "dropoff_lng": ngo_org.longitude if ngo_org else None,
+                    }
+                )
+
+    center = my_location or {"lat": 20.2961, "lng": 85.8245}
     return jsonify(
         {
-            "center": {"lat": 20.2961, "lng": 85.8245},
+            "role": role,
+            "center": {"lat": center["lat"], "lng": center["lng"]},
+            "my_location": my_location,
             "ngos": ngo_pins,
             "donations": donation_pins,
+            "active_couriers": active_couriers,
         }
     )

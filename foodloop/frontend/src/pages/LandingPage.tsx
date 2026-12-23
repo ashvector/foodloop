@@ -52,10 +52,10 @@ export const LandingPage: React.FC = () => {
                 <ArrowRight className="w-4 h-4" />
               </Link>
               <Link
-                to="/login"
+                to="/workspaces"
                 className="inline-flex items-center gap-2 bg-white hover:bg-stone-50 border border-stone-200 text-forest-900 font-medium text-sm px-5 py-2.5 rounded-lg shadow-sm transition"
               >
-                Explore demo workspaces
+                Explore workspaces
               </Link>
             </div>
 

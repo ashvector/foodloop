@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Building2, HeartHandshake, ShieldCheck, Sparkles, Truck } from "lucide-react";
+import { Building2, Eye, EyeOff, HeartHandshake, LocateFixed, ShieldCheck, Sparkles, Truck } from "lucide-react";
+import { apiRequest } from "../api/client";
 import { FoodLoopLogo } from "../components/FoodLoopLogo";
 import { useAuth } from "../context/AuthContext";
 import type { UserRole } from "../types";
@@ -124,6 +125,7 @@ export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -133,6 +135,21 @@ export const LoginPage: React.FC = () => {
     setSubmitting(true);
     try {
       const user = await login(email, password);
+      if ("geolocation" in navigator) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            void apiRequest("/profiles/location", {
+              method: "POST",
+              body: JSON.stringify({
+                latitude: pos.coords.latitude,
+                longitude: pos.coords.longitude,
+              }),
+            }).catch(() => {});
+          },
+          () => {},
+          { timeout: 6000 }
+        );
+      }
       navigate(`/dashboard/${user.role}`);
     } catch (err: any) {
       setError(err.message || "Unable to sign in.");
@@ -176,14 +193,24 @@ export const LoginPage: React.FC = () => {
           </div>
           <div>
             <label className="block text-xs font-medium text-stone-700 mb-1">Password</label>
-            <input
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
-              placeholder="Enter password"
-            />
+            <div className="relative">
+              <input
+                type={showPassword ? "text" : "password"}
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 pr-10 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                placeholder="Enter password"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-500 hover:text-forest-900"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
           </div>
           <button
             type="submit"
@@ -240,7 +267,28 @@ export const RegisterPage: React.FC = () => {
   const [password, setPassword] = useState("");
   const [orgName, setOrgName] = useState("");
   const [locality, setLocality] = useState("Saheed Nagar");
+  const [showPassword, setShowPassword] = useState(false);
+  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [gpsStatus, setGpsStatus] = useState<string>("Detecting location optional");
   const [error, setError] = useState<string | null>(null);
+
+  const detectLocation = () => {
+    if (!("geolocation" in navigator)) {
+      setGpsStatus("Geolocation not supported by this browser.");
+      return;
+    }
+    setGpsStatus("Detecting live GPS...");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        setGpsStatus(`Live GPS locked (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)})`);
+      },
+      () => {
+        setGpsStatus("Location permission denied — using locality text.");
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  };
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -255,6 +303,8 @@ export const RegisterPage: React.FC = () => {
         password,
         organisation_name: role === "volunteer" ? undefined : orgName,
         locality,
+        latitude: coords?.lat ?? null,
+        longitude: coords?.lng ?? null,
       });
       navigate(`/dashboard/${user.role}`);
     } catch (err: any) {
@@ -331,15 +381,26 @@ export const RegisterPage: React.FC = () => {
           )}
 
           <div>
-            <label className="block text-xs font-medium text-stone-700 mb-1">
-              Locality (Bhubaneswar)
-            </label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-xs font-medium text-stone-700">
+                Locality (Bhubaneswar)
+              </label>
+              <button
+                type="button"
+                onClick={detectLocation}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 hover:underline"
+              >
+                <LocateFixed className="w-3.5 h-3.5" />
+                Use live GPS
+              </button>
+            </div>
             <input
               required
               value={locality}
               onChange={(e) => setLocality(e.target.value)}
               className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
             />
+            <p className="text-[11px] text-stone-500 mt-1">{gpsStatus}</p>
           </div>
 
           <div>
@@ -355,15 +416,25 @@ export const RegisterPage: React.FC = () => {
 
           <div>
             <label className="block text-xs font-medium text-stone-700 mb-1">Password</label>
-            <input
-              type="password"
-              required
-              minLength={8}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
-              placeholder="At least 8 characters with letters & numbers"
-            />
+            <div className="relative">
+              <input
+                type={showPassword ? "text" : "password"}
+                required
+                minLength={8}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 pr-10 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                placeholder="At least 8 characters with letters & numbers"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-500 hover:text-forest-900"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
           </div>
 
           <button
