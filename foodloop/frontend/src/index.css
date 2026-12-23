@@ -1,0 +1,31 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-cream-50 text-stone-900 font-sans;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.bg-dot-grid {
+  background-image: radial-gradient(rgba(20, 61, 47, 0.11) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.bg-dot-grid-dark {
+  background-image: radial-gradient(rgba(167, 243, 208, 0.14) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.bento-card {
+  @apply bg-white/95 backdrop-blur-sm border border-stone-200/80 rounded-2xl shadow-[0_1px_2px_rgba(15,47,36,0.04),0_8px_24px_-12px_rgba(15,47,36,0.08)] transition-all duration-200;
+}
+
+.bento-card:hover {
+  @apply border-emerald-600/30 shadow-[0_2px_6px_rgba(15,47,36,0.06),0_16px_32px_-14px_rgba(15,47,36,0.12)];
+}
