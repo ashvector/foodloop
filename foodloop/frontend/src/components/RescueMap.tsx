@@ -1,6 +1,15 @@
 import React, { useEffect, useRef, useState } from "react";
 import L from "leaflet";
-import { Clock, LocateFixed, Navigation, Radio, ShieldCheck, Truck } from "lucide-react";
+import {
+  AlertTriangle,
+  Clock,
+  LocateFixed,
+  Navigation,
+  Radio,
+  ShieldCheck,
+  Sparkles,
+  Truck,
+} from "lucide-react";
 import { apiRequest } from "../api/client";
 import type { UserRole } from "../types";
 
@@ -62,6 +71,34 @@ interface MapPayload {
   active_couriers: ActiveCourier[];
 }
 
+interface SmartRouteOption {
+  id: string;
+  label: string;
+  distance_km: number;
+  duration_minutes: number;
+  traffic_delay_minutes: number;
+  has_live_traffic: boolean;
+  geometry: [number, number][];
+}
+
+interface SmartRoutePayload {
+  provider:
+    | "tomtom_live_traffic"
+    | "google_live_traffic"
+    | "osrm_alternatives"
+    | "offline_estimate";
+  has_live_traffic: boolean;
+  routes: SmartRouteOption[];
+  recommended_route_id: string;
+  recommendation: {
+    mode: "gemini" | "deterministic";
+    summary: string;
+    delay_risk: "low" | "medium" | "high" | "unknown";
+    safe_margin_minutes: number | null;
+    suggest_alternate_ngo: boolean;
+  };
+}
+
 const ROLE_META: Record<
   UserRole,
   {
@@ -88,7 +125,7 @@ const ROLE_META: Record<
   },
   volunteer: {
     title: "Volunteer Live Route Console",
-    subtitle: "Shows road-routed pickup → NGO path and broadcasts your live GPS.",
+    subtitle: "AI-ranked fastest pickup → NGO route with live traffic & GPS broadcasting.",
     accent: "text-amber-800 bg-amber-50 border-amber-200",
     tileUrl: "https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png",
     routeColor: "#d97706",
@@ -99,6 +136,28 @@ const ROLE_META: Record<
     accent: "text-forest-900 bg-forest-50 border-forest-200",
     tileUrl: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
     routeColor: "#143d2f",
+  },
+};
+
+const PROVIDER_META: Record<
+  SmartRoutePayload["provider"],
+  { label: string; badgeClass: string }
+> = {
+  tomtom_live_traffic: {
+    label: "TomTom Live Traffic",
+    badgeClass: "bg-emerald-100 text-emerald-800 border-emerald-200",
+  },
+  google_live_traffic: {
+    label: "Google Maps Live Traffic",
+    badgeClass: "bg-emerald-100 text-emerald-800 border-emerald-200",
+  },
+  osrm_alternatives: {
+    label: "OSRM Road Fallback",
+    badgeClass: "bg-sky-100 text-sky-800 border-sky-200",
+  },
+  offline_estimate: {
+    label: "Offline Estimate",
+    badgeClass: "bg-stone-100 text-stone-700 border-stone-200",
   },
 };
 
@@ -113,13 +172,15 @@ export const RescueMap: React.FC<{ role?: UserRole }> = ({ role = "donor" }) => 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerRef = useRef<L.LayerGroup | null>(null);
+  const routeLayerRef = useRef<L.LayerGroup | null>(null);
   const watchIdRef = useRef<number | null>(null);
   const lastPingRef = useRef<number>(0);
 
   const [data, setData] = useState<MapPayload | null>(null);
   const [sharingGps, setSharingGps] = useState(false);
   const [gpsMessage, setGpsMessage] = useState<string | null>(null);
-  const [roadRouteInfo, setRoadRouteInfo] = useState<{ km: number; mins: number } | null>(null);
+  const [smartRoute, setSmartRoute] = useState<SmartRoutePayload | null>(null);
+  const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
 
   const meta = ROLE_META[role] || ROLE_META.donor;
 
@@ -152,18 +213,21 @@ export const RescueMap: React.FC<{ role?: UserRole }> = ({ role = "donor" }) => 
       maxZoom: 18,
     }).addTo(map);
     const layer = L.layerGroup().addTo(map);
+    const routeLayer = L.layerGroup().addTo(map);
 
     mapRef.current = map;
     layerRef.current = layer;
+    routeLayerRef.current = routeLayer;
 
     return () => {
       map.remove();
       mapRef.current = null;
       layerRef.current = null;
+      routeLayerRef.current = null;
     };
   }, [role, meta.tileUrl]);
 
-  // Draw pins, active couriers, and OSRM road route
+  // Draw pins, active couriers, and fetch Smart Route from backend
   useEffect(() => {
     const map = mapRef.current;
     const layer = layerRef.current;
@@ -236,19 +300,9 @@ export const RescueMap: React.FC<{ role?: UserRole }> = ({ role = "donor" }) => 
           }`
         )
         .addTo(layer);
-
-      if (c.dropoff_lat != null && c.dropoff_lng != null) {
-        L.polyline(
-          [
-            [c.lat, c.lng],
-            [c.dropoff_lat, c.dropoff_lng],
-          ],
-          { color: meta.routeColor, weight: 3, dashArray: "6 6", opacity: 0.85 }
-        ).addTo(layer);
-      }
     });
 
-    // Fetch real road route via free OSRM for first active courier or donation with NGO drop-off
+    // Determine primary route target (first active courier with dropoff, or first donation with NGO dropoff)
     const routeTarget = data.active_couriers.find(
       (c) => c.dropoff_lat != null && c.dropoff_lng != null
     );
@@ -264,33 +318,80 @@ export const RescueMap: React.FC<{ role?: UserRole }> = ({ role = "donor" }) => 
       : fallbackPin
         ? { lat: fallbackPin.ngo_lat!, lng: fallbackPin.ngo_lng! }
         : null;
+    const donationId = routeTarget?.donation_id ?? fallbackPin?.id ?? undefined;
 
     if (start && end) {
-      const url = `https://router.project-osrm.org/route/v1/driving/${start.lng},${start.lat};${end.lng},${end.lat}?overview=full&geometries=geojson`;
-      fetch(url)
-        .then((r) => r.json())
-        .then((json) => {
-          const route = json?.routes?.[0];
-          if (route?.geometry?.coordinates && layerRef.current) {
-            const coords: [number, number][] = route.geometry.coordinates.map(
-              ([lng, lat]: [number, number]) => [lat, lng]
-            );
-            L.polyline(coords, { color: meta.routeColor, weight: 4, opacity: 0.9 }).addTo(
-              layerRef.current
-            );
-            setRoadRouteInfo({
-              km: Math.round((route.distance / 1000) * 10) / 10,
-              mins: Math.max(1, Math.round(route.duration / 60)),
-            });
-          }
+      let cancelled = false;
+      apiRequest<SmartRoutePayload>("/routing/smart-route", {
+        method: "POST",
+        body: JSON.stringify({
+          origin_lat: start.lat,
+          origin_lng: start.lng,
+          dest_lat: end.lat,
+          dest_lng: end.lng,
+          donation_id: donationId,
+        }),
+      })
+        .then((res) => {
+          if (cancelled) return;
+          setSmartRoute(res);
+          setSelectedRouteId((prev) =>
+            prev && res.routes.some((r) => r.id === prev) ? prev : res.recommended_route_id
+          );
         })
         .catch(() => {
-          setRoadRouteInfo(null);
+          if (!cancelled) {
+            setSmartRoute(null);
+            setSelectedRouteId(null);
+          }
         });
+      return () => {
+        cancelled = true;
+      };
     } else {
-      setRoadRouteInfo(null);
+      setSmartRoute(null);
+      setSelectedRouteId(null);
     }
-  }, [data, role, meta.routeColor]);
+  }, [data, role]);
+
+  // Draw smart route polylines whenever smartRoute or selectedRouteId changes
+  useEffect(() => {
+    const routeLayer = routeLayerRef.current;
+    if (!routeLayer) return;
+    routeLayer.clearLayers();
+    if (!smartRoute || smartRoute.routes.length === 0) return;
+
+    const activeId = selectedRouteId ?? smartRoute.recommended_route_id;
+
+    // Draw non-selected alternative routes first as subtle dashed lines
+    smartRoute.routes
+      .filter((r) => r.id !== activeId)
+      .forEach((r) => {
+        if (r.geometry.length < 2) return;
+        L.polyline(r.geometry, {
+          color: "#64748b",
+          weight: 3,
+          dashArray: "6 8",
+          opacity: 0.65,
+        })
+          .bindTooltip(`${r.label}: ${r.duration_minutes} min (${r.distance_km} km)`)
+          .addTo(routeLayer);
+      });
+
+    // Draw active / recommended route on top as bold highlighted line
+    const primary = smartRoute.routes.find((r) => r.id === activeId) ?? smartRoute.routes[0];
+    if (primary && primary.geometry.length >= 2) {
+      L.polyline(primary.geometry, {
+        color: meta.routeColor,
+        weight: 5,
+        opacity: 0.95,
+      })
+        .bindTooltip(
+          `${primary.id === smartRoute.recommended_route_id ? "AI Best: " : ""}${primary.label} • ${primary.duration_minutes} min (${primary.distance_km} km)`
+        )
+        .addTo(routeLayer);
+    }
+  }, [smartRoute, selectedRouteId, meta.routeColor]);
 
   // Cleanup GPS watch on unmount
   useEffect(() => {
@@ -344,13 +445,23 @@ export const RescueMap: React.FC<{ role?: UserRole }> = ({ role = "donor" }) => 
     );
   };
 
+  const activeRoute =
+    smartRoute?.routes.find((r) => r.id === (selectedRouteId ?? smartRoute.recommended_route_id)) ??
+    smartRoute?.routes[0];
+  const isHighRisk =
+    smartRoute?.recommendation.delay_risk === "high" ||
+    smartRoute?.recommendation.suggest_alternate_ngo === true;
+  const providerMeta = smartRoute ? PROVIDER_META[smartRoute.provider] : null;
+
   return (
     <div className="bento-card p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
         <div>
           <div className="flex items-center gap-2">
             <h3 className="text-sm font-semibold text-forest-900">{meta.title}</h3>
-            <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border capitalize ${meta.accent}`}>
+            <span
+              className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border capitalize ${meta.accent}`}
+            >
               {role} view
             </span>
           </div>
@@ -358,10 +469,10 @@ export const RescueMap: React.FC<{ role?: UserRole }> = ({ role = "donor" }) => 
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          {roadRouteInfo && (
+          {activeRoute && (
             <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-1 rounded-full bg-forest-50 text-forest-900 border border-forest-100">
               <Navigation className="w-3 h-3 text-emerald-600" />
-              OSRM route: {roadRouteInfo.km} km (~{roadRouteInfo.mins} min)
+              {activeRoute.distance_km} km (~{activeRoute.duration_minutes} min)
             </span>
           )}
           <button
@@ -373,7 +484,11 @@ export const RescueMap: React.FC<{ role?: UserRole }> = ({ role = "donor" }) => 
                 : "bg-white hover:bg-stone-50 text-forest-900 border-stone-200"
             }`}
           >
-            {sharingGps ? <Radio className="w-3.5 h-3.5 animate-pulse" /> : <LocateFixed className="w-3.5 h-3.5" />}
+            {sharingGps ? (
+              <Radio className="w-3.5 h-3.5 animate-pulse" />
+            ) : (
+              <LocateFixed className="w-3.5 h-3.5" />
+            )}
             {sharingGps ? "Live GPS On" : role === "volunteer" ? "Share Live GPS" : "Detect My GPS"}
           </button>
         </div>
@@ -385,6 +500,105 @@ export const RescueMap: React.FC<{ role?: UserRole }> = ({ role = "donor" }) => 
         ref={containerRef}
         className="w-full h-72 sm:h-80 rounded-xl overflow-hidden border border-stone-200"
       />
+
+      {/* AI Smart Route & Traffic Card */}
+      {smartRoute && smartRoute.routes.length > 0 && (
+        <div
+          className={`mt-3 rounded-xl border p-3.5 transition ${
+            isHighRisk
+              ? "bg-amber-50/90 border-amber-300 text-amber-950"
+              : role === "volunteer"
+                ? "bg-emerald-50/70 border-emerald-200 text-forest-900"
+                : "bg-stone-50 border-stone-200 text-forest-900"
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div className="flex items-center gap-1.5 text-xs font-semibold">
+              {isHighRisk ? (
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+              ) : (
+                <Sparkles className="w-4 h-4 text-emerald-600 shrink-0" />
+              )}
+              <span>AI Smart Route &amp; Traffic</span>
+              {smartRoute.recommendation.mode === "gemini" && (
+                <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-emerald-600/10 text-emerald-800 border border-emerald-600/20">
+                  Gemini
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {providerMeta && (
+                <span
+                  className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${providerMeta.badgeClass}`}
+                >
+                  {providerMeta.label}
+                </span>
+              )}
+              {smartRoute.recommendation.safe_margin_minutes != null && (
+                <span
+                  className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                    isHighRisk
+                      ? "bg-red-100 text-red-800 border-red-200"
+                      : "bg-emerald-100 text-emerald-800 border-emerald-200"
+                  }`}
+                >
+                  ~{smartRoute.recommendation.safe_margin_minutes} min margin
+                </span>
+              )}
+            </div>
+          </div>
+
+          <p className="text-xs leading-relaxed mb-2.5">{smartRoute.recommendation.summary}</p>
+
+          <div className="flex flex-wrap gap-2">
+            {smartRoute.routes.map((route) => {
+              const isRec = route.id === smartRoute.recommended_route_id;
+              const isSelected = route.id === (selectedRouteId ?? smartRoute.recommended_route_id);
+              return (
+                <button
+                  key={route.id}
+                  type="button"
+                  onClick={() => setSelectedRouteId(route.id)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-medium transition ${
+                    isSelected
+                      ? "bg-forest-900 text-white border-forest-900 shadow-sm"
+                      : "bg-white text-forest-900 border-stone-200 hover:bg-stone-100"
+                  }`}
+                >
+                  <Navigation className="w-3 h-3 shrink-0" />
+                  <span>{route.label}</span>
+                  <span className={isSelected ? "text-emerald-200" : "text-stone-500"}>
+                    {route.duration_minutes}m · {route.distance_km} km
+                  </span>
+                  {route.has_live_traffic && route.traffic_delay_minutes > 0 && (
+                    <span
+                      className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                        isSelected
+                          ? "bg-amber-400/20 text-amber-200"
+                          : "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      +{route.traffic_delay_minutes}m traffic
+                    </span>
+                  )}
+                  {isRec && (
+                    <span
+                      className={`text-[9px] uppercase tracking-wide font-bold px-1.5 py-0.5 rounded ${
+                        isSelected
+                          ? "bg-emerald-500/30 text-emerald-100"
+                          : "bg-emerald-100 text-emerald-800"
+                      }`}
+                    >
+                      Fastest
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {data && data.active_couriers.length > 0 && (
         <div className="mt-3 grid sm:grid-cols-2 gap-2.5">
@@ -399,11 +613,16 @@ export const RescueMap: React.FC<{ role?: UserRole }> = ({ role = "donor" }) => 
                   {c.donation_title}
                 </p>
                 <p className="text-stone-500 mt-0.5">
-                  {c.volunteer_name} • {c.eta.estimated_eta_minutes != null ? `ETA ~${c.eta.estimated_eta_minutes}m` : "Calculating ETA"}
+                  {c.volunteer_name} •{" "}
+                  {c.eta.estimated_eta_minutes != null
+                    ? `ETA ~${c.eta.estimated_eta_minutes}m`
+                    : "Calculating ETA"}
                 </p>
               </div>
               <div className="text-right shrink-0">
-                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border font-semibold ${freshnessBadgeClass(c.freshness.level)}`}>
+                <span
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border font-semibold ${freshnessBadgeClass(c.freshness.level)}`}
+                >
                   <Clock className="w-3 h-3" />
                   {c.freshness.score}%
                 </span>

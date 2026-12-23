@@ -9,6 +9,7 @@ from app.models.profiles import NGOProfile
 from app.models.user import Organisation, UserRole, VerificationStatus
 from app.services.audit import log_audit
 from app.services.freshness import compute_eta_risk, compute_freshness_metrics, estimate_nutrition_profile, haversine_km
+from app.services.routing import compute_smart_routes
 from app.services.state_machine import validate_transition
 from app.utils.auth import auth_required, roles_required
 from app.utils.errors import api_error
@@ -522,3 +523,49 @@ def public_pulse():
             "updated_at": now.isoformat(),
         }
     )
+
+
+@volunteers_bp.post("/routing/smart-route")
+@auth_required
+def smart_route():
+    """
+    Calculate the fastest route with optional live traffic (TomTom / Google Maps)
+    and automatic OSRM alternatives + Gemini dispatch recommendation.
+    """
+    data = request.get_json(silent=True) or {}
+    try:
+        origin_lat = float(data.get("origin_lat"))
+        origin_lng = float(data.get("origin_lng"))
+        dest_lat = float(data.get("dest_lat"))
+        dest_lng = float(data.get("dest_lng"))
+    except (TypeError, ValueError):
+        return api_error("Valid origin_lat, origin_lng, dest_lat, and dest_lng are required.", 400)
+
+    if not (-90 <= origin_lat <= 90 and -180 <= origin_lng <= 180 and -90 <= dest_lat <= 90 and -180 <= dest_lng <= 180):
+        return api_error("Coordinates are out of valid bounds.", 400)
+
+    minutes_left = None
+    freshness_level = None
+    donation_title = "Active Food Rescue"
+    donation_id = data.get("donation_id")
+    if donation_id is not None:
+        try:
+            d = db.session.get(Donation, int(donation_id))
+            if d:
+                donation_title = d.title
+                f = compute_freshness_metrics(d)
+                minutes_left = f.get("minutes_left")
+                freshness_level = f.get("level")
+        except (TypeError, ValueError):
+            pass
+
+    result = compute_smart_routes(
+        origin_lat=origin_lat,
+        origin_lng=origin_lng,
+        dest_lat=dest_lat,
+        dest_lng=dest_lng,
+        minutes_left=minutes_left,
+        freshness_level=freshness_level,
+        donation_title=donation_title,
+    )
+    return jsonify(result)

@@ -45,6 +45,10 @@ class BaseConfig:
     GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
     GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-1.5-flash")
 
+    # Optional live traffic routing API keys (strictly server-side)
+    TOMTOM_API_KEY = os.getenv("TOMTOM_API_KEY", "")
+    GOOGLE_MAPS_API_KEY = os.getenv("GOOGLE_MAPS_API_KEY", "")
+
     # Default operational anchor (Bhubaneswar, Odisha, India)
     DEFAULT_CITY = "Bhubaneswar"
     DEFAULT_STATE = "Odisha"

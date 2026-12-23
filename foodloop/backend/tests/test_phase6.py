@@ -70,3 +70,37 @@ def test_audit_logs_rbac_protected(client):
     assert logs_res.status_code == 200
     actions = [entry["action"] for entry in logs_res.get_json()["audit_logs"]]
     assert "user.registered" in actions
+
+
+def test_smart_route_endpoint(client):
+    c = client
+    res = c.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "routevol@p6.local",
+            "password": "Password123",
+            "full_name": "Route Volunteer",
+            "role": "volunteer",
+        },
+    )
+    assert res.status_code == 201
+    token = res.get_json()["access_token"]
+
+    bad = c.post("/api/v1/routing/smart-route", headers={"Authorization": f"Bearer {token}"}, json={})
+    assert bad.status_code == 400
+
+    ok = c.post(
+        "/api/v1/routing/smart-route",
+        headers={"Authorization": f"Bearer {token}"},
+        json={
+            "origin_lat": 20.2896,
+            "origin_lng": 85.8453,
+            "dest_lat": 20.3533,
+            "dest_lng": 85.8266,
+        },
+    )
+    assert ok.status_code == 200
+    body = ok.get_json()
+    assert len(body["routes"]) >= 1
+    assert body["recommended_route_id"] == body["routes"][0]["id"]
+    assert "summary" in body["recommendation"]
