@@ -84,57 +84,44 @@ export const LandingPage: React.FC = () => {
             className="lg:col-span-7 grid sm:grid-cols-2 gap-4"
           >
             {/* Card 1: SmartMatch Engine */}
-            <div className="bento-card p-5 flex flex-col justify-between">
+            <Link to="/smartmatch" className="bento-card p-5 flex flex-col justify-between hover:border-emerald-300 transition">
               <div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[10px] font-semibold tracking-wider uppercase text-stone-500">
                     SmartMatch Engine
                   </span>
-                  <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
-                    Preview
+                  <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-forest-50 text-forest-800 border border-forest-100">
+                    100-pt rubric
                   </span>
                 </div>
-                <div className="mt-3 flex items-baseline gap-2">
-                  <span className="text-3xl font-semibold text-forest-900 tabular-nums tracking-tight">
-                    94
-                  </span>
-                  <span className="text-sm font-medium text-forest-800">Match Score</span>
-                </div>
-                <p className="text-xs text-emerald-700 font-medium mt-0.5">
-                  • 1.8 km away • Within radius
+                <p className="text-sm font-semibold text-forest-900 mt-3">
+                  Transparent NGO ranking
                 </p>
-                <div className="mt-4 pt-3 border-t border-stone-100">
-                  <p className="text-[11px] text-stone-500">Top Eligible Partner</p>
-                  <p className="text-sm font-semibold text-forest-900 mt-0.5">
-                    [DEMO] Bhubaneswar Annadanam Trust
-                  </p>
-                  <div className="flex flex-wrap gap-1.5 mt-2.5">
-                    <span className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-forest-50 text-forest-800 border border-forest-100">
-                      Hot insulated
-                    </span>
-                    <span className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-stone-100 text-stone-700">
-                      120 meal cap
-                    </span>
-                  </div>
+                <p className="text-xs text-stone-500 mt-0.5">
+                  Every eligible match is scored deterministically—no black-box AI guesses.
+                </p>
+                <div className="mt-4 space-y-2 text-[11px]">
+                  {[
+                    ["Distance fit", "40 pts", "w-full"],
+                    ["Capacity right-sizing", "25 pts", "w-[62%]"],
+                    ["Category & storage", "20 pts", "w-1/2"],
+                    ["Deadline urgency", "15 pts", "w-[38%]"],
+                  ].map(([label, pts, width]) => (
+                    <div key={label}>
+                      <div className="flex justify-between text-stone-600 mb-1">
+                        <span>{label}</span>
+                        <span className="font-semibold text-forest-900 tabular-nums">{pts}</span>
+                      </div>
+                      <div className="h-1.5 rounded-full bg-stone-100 overflow-hidden">
+                        <div className={`h-full ${width} bg-emerald-600 rounded-full`} />
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
-              <div className="mt-4">
-                <div className="flex justify-between text-[11px] mb-1">
-                  <span className="text-stone-500">Match confidence</span>
-                  <span className="font-semibold text-emerald-700 tabular-nums">94%</span>
-                </div>
-                <div className="h-1.5 rounded-full bg-stone-100 overflow-hidden">
-                  <motion.div
-                    initial={{ width: 0 }}
-                    animate={{ width: "94%" }}
-                    transition={{ duration: 0.9, delay: 0.3 }}
-                    className="h-full bg-emerald-600 rounded-full"
-                  />
-                </div>
-              </div>
-            </div>
+            </Link>
 
-            {/* Card 2: Bhubaneswar Dispatch Map Peek */}
+            {/* Card 2: Bhubaneswar Dispatch Map */}
             <div className="bento-card p-5 flex flex-col">
               <div className="flex items-center justify-between mb-3">
                 <span className="text-[10px] font-semibold tracking-wider uppercase text-stone-500">
@@ -150,34 +137,34 @@ export const LandingPage: React.FC = () => {
                     strokeWidth="1"
                   />
                   <path
-                    d="M25 140 Q 95 110, 145 78 T 250 28"
+                    d="M36 116 Q 95 96, 140 76 T 242 36"
                     fill="none"
                     stroke="#10b981"
                     strokeWidth="2.5"
                     strokeDasharray="5 4"
                   />
                   <path
-                    d="M145 78 Q 185 112, 226 120"
+                    d="M140 76 Q 182 104, 224 110"
                     fill="none"
                     stroke="#143d2f"
                     strokeWidth="2"
                     strokeOpacity="0.45"
                   />
-                  <circle cx="25" cy="140" r="6" fill="#143d2f" />
-                  <circle cx="145" cy="78" r="7" fill="#10b981" />
-                  <circle cx="145" cy="78" r="13" fill="#10b981" opacity="0.2" />
-                  <circle cx="250" cy="28" r="6" fill="#143d2f" />
-                  <text x="155" y="72" fontSize="9" fill="#0f2f24" fontWeight="600">
+                  <circle cx="36" cy="116" r="5.5" fill="#143d2f" />
+                  <circle cx="140" cy="76" r="6.5" fill="#10b981" />
+                  <circle cx="140" cy="76" r="12" fill="#10b981" opacity="0.2" />
+                  <circle cx="242" cy="36" r="5.5" fill="#143d2f" />
+                  <text x="155" y="70" fontSize="9.5" fill="#0f2f24" fontWeight="600">
                     Saheed Nagar
                   </text>
-                  <text x="195" y="24" fontSize="9" fill="#0f2f24" fontWeight="600">
+                  <text x="190" y="24" fontSize="9.5" fill="#0f2f24" fontWeight="600">
                     Patia Hub
                   </text>
-                  <text x="34" y="148" fontSize="9" fill="#44403c">
+                  <text x="20" y="102" fontSize="9.5" fill="#44403c" fontWeight="500">
                     Kharavel Nagar
                   </text>
                 </svg>
-                <div className="absolute bottom-2 left-2 right-2 bg-white/90 backdrop-blur rounded-lg px-2.5 py-1.5 border border-stone-200/80 flex items-center justify-between text-[10px]">
+                <div className="absolute bottom-2 left-2 right-2 bg-white/95 backdrop-blur rounded-lg px-2.5 py-1.5 border border-stone-200/80 flex items-center justify-between text-[10px]">
                   <span className="font-medium text-forest-900">
                     Addresses hidden pre-accept
                   </span>
@@ -215,30 +202,32 @@ export const LandingPage: React.FC = () => {
                 </div>
               </div>
               <p className="text-xs font-medium text-forest-900 mt-3">
-                “25 veg rice meals before 7 PM”
+                Fast surplus drafting by voice or text
               </p>
               <p className="text-[11px] text-stone-500 mt-0.5">
-                Structured draft → donor reviews &amp; publishes
+                Drafts category, quantity &amp; deadline → donor confirms
               </p>
             </div>
 
             {/* Card 4: FSSAI Safety Window */}
-            <div className="bento-card p-5">
+            <Link to="/safety" className="bento-card p-5 hover:border-emerald-300 transition">
               <div className="flex items-center justify-between mb-3">
                 <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold tracking-wider uppercase text-stone-500">
                   <ShieldCheck className="w-3.5 h-3.5 text-forest-800" />
                   FSSAI Safety Window
                 </span>
-                <span className="text-[10px] font-medium text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
-                  Illustrative
+                <span className="text-[10px] font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                  Enforced
                 </span>
               </div>
-              <div className="flex items-center gap-2 text-2xl font-semibold text-amber-700 tabular-nums tracking-tight">
-                <Clock className="w-5 h-5" />
-                2h 15m left
+              <div className="flex items-center gap-2 text-lg font-semibold text-forest-900 tracking-tight">
+                <Clock className="w-4.5 h-4.5 text-emerald-600" />
+                Mandatory lifecycle checks
               </div>
-              <div className="mt-3 h-2 rounded-full bg-stone-100 overflow-hidden">
-                <div className="h-full w-3/4 rounded-full bg-gradient-to-r from-emerald-500 to-amber-500" />
+              <div className="mt-3 flex flex-wrap gap-1.5 text-[10px] font-medium">
+                <span className="px-2 py-1 rounded-md bg-stone-100 text-stone-700">Prep timestamp</span>
+                <span className="px-2 py-1 rounded-md bg-stone-100 text-stone-700">Storage rules</span>
+                <span className="px-2 py-1 rounded-md bg-forest-50 text-forest-800 border border-forest-100">Hard deadline</span>
               </div>
               <p className="text-xs font-medium text-forest-900 mt-3">
                 Human declaration mandatory
@@ -246,7 +235,7 @@ export const LandingPage: React.FC = () => {
               <p className="text-[11px] text-stone-500 mt-0.5">
                 AI never certifies food safety or overrides expiry
               </p>
-            </div>
+            </Link>
           </motion.div>
         </div>
       </section>
