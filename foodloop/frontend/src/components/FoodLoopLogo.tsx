@@ -1,44 +1,38 @@
-import React from "react";
+import React, { useId } from "react";
 
 interface FoodLoopLogoProps {
   className?: string;
-  /** Outer ribbon color — defaults to white for dark forest-green badges */
-  ribbonColor?: string;
-  /** Inner looping fold color */
-  accentColor?: string;
 }
 
 /**
- * Ribbon Heart Loop brand mark for FoodLoop.
- * A continuous smooth ribbon folding into a heart shape—representing shared meals and zero waste.
+ * Minimal Gradient Infinity Loop brand mark for FoodLoop.
+ * Left loop blends cleanly from crisp white into emerald green (#10B981).
  */
-export const FoodLoopLogo: React.FC<FoodLoopLogoProps> = ({
-  className = "w-5 h-5",
-  ribbonColor = "#ffffff",
-  accentColor = "#10b981",
-}) => (
-  <svg
-    viewBox="0 0 32 32"
-    fill="none"
-    xmlns="http://www.w3.org/2000/svg"
-    className={className}
-    aria-hidden="true"
-  >
-    {/* Inner emerald looping fold passing behind the white heart outer stroke */}
-    <path
-      d="M7.6 15.6C9.6 19.2 13.4 17.6 16 15.1C18.6 12.6 22.1 9.8 25.1 12.6"
-      stroke={accentColor}
-      strokeWidth="3.1"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-    {/* Crisp continuous white ribbon forming the heart outline */}
-    <path
-      d="M16 14.3C14.1 11.4 10.6 9.3 7.5 11.2C4.6 13 4.8 17.1 7.6 20.1L14.3 26.2C15.27 27.08 16.73 27.08 17.7 26.2L24.4 20.1C27.2 17.1 27.4 13 24.5 11.2C21.4 9.3 17.9 11.4 16 14.3Z"
-      stroke={ribbonColor}
-      strokeWidth="3"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </svg>
-);
+export const FoodLoopLogo: React.FC<FoodLoopLogoProps> = ({ className = "w-5 h-5" }) => {
+  const gradId = useId();
+  return (
+    <svg
+      viewBox="0 0 40 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={className}
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id={gradId} x1="4" y1="12" x2="36" y2="12" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#ffffff" />
+          <stop offset="42%" stopColor="#ffffff" />
+          <stop offset="68%" stopColor="#10b981" />
+          <stop offset="100%" stopColor="#10b981" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M20 12C22.4 8.2 25.4 5.5 29 5.5C32.59 5.5 35.5 8.41 35.5 12C35.5 15.59 32.59 18.5 29 18.5C25.4 18.5 22.4 15.8 20 12C17.6 8.2 14.6 5.5 11 5.5C7.41 5.5 4.5 8.41 4.5 12C4.5 15.59 7.41 18.5 11 18.5C14.6 18.5 17.6 15.8 20 12Z"
+        stroke={`url(#${gradId})`}
+        strokeWidth="3.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+};
